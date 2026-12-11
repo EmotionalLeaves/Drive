@@ -59,11 +59,11 @@ for attempt in range(1, MAX_ATTEMPTS + 1):
     try:
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
             gdown.download_folder(
-                url,
+                url=url,
                 output=output_dir,
                 quiet=False,
-                remaining_ok=True,
                 use_cookies=False,
+                resume=True,
             )
         after = count_files(output_dir)
         if after > 0:
