@@ -29,9 +29,9 @@ jobs:
           pip install -q gdown
 
       - name: Download folder from Google Drive
-        run: python3 -I tools/dl_folder.py "${{ inputs.drive_folder_id }}" "$RUNNER_TEMP/dl"
+        run: |
+          python3 -I tools/dl_folder.py "${{ inputs.drive_folder_id }}" "$RUNNER_TEMP/dl"
           echo "downloaded total: $(du -sh "$RUNNER_TEMP/dl" | awk '{print $1}')"
-          echo "file count: $(find "$RUNNER_TEMP/dl" -type f | wc -l)"
 
       - name: Sort into EmuDeck layout
         run: python3 -I tools/sort_roms.py "$RUNNER_TEMP/dl" "$RUNNER_TEMP/out"
