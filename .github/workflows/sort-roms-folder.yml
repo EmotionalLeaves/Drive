@@ -29,15 +29,7 @@ jobs:
           pip install -q gdown
 
       - name: Download folder from Google Drive
-        run: |
-          mkdir -p "$RUNNER_TEMP/dl"
-          cd "$RUNNER_TEMP/dl"
-          gdown --quiet --folder "https://drive.google.com/drive/folders/${{ inputs.drive_folder_id }}" || true
-          # gdown's folder mode caps at 50 files per folder; mirror the rest via rclone's public endpoint fallback below
-          if [ "$(find "$RUNNER_TEMP/dl" -type f | wc -l)" -lt 40 ]; then
-            echo "gdown returned few files; the folder is probably Restricted. Enable 'Anyone with the link' and rerun."
-            exit 2
-          fi
+        run: python3 -I tools/dl_folder.py "${{ inputs.drive_folder_id }}" "$RUNNER_TEMP/dl"
           echo "downloaded total: $(du -sh "$RUNNER_TEMP/dl" | awk '{print $1}')"
           echo "file count: $(find "$RUNNER_TEMP/dl" -type f | wc -l)"
 
