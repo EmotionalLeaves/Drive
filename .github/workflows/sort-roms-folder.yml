@@ -26,11 +26,11 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq p7zip-full mame-tools >/dev/null
-          pip install -q gdown
+          sudo pip install --break-system-packages -q gdown
 
       - name: Download folder from Google Drive
         run: |
-          python3 -I tools/dl_folder.py "${{ inputs.drive_folder_id }}" "$RUNNER_TEMP/dl"
+          python3 tools/dl_folder.py "${{ inputs.drive_folder_id }}" "$RUNNER_TEMP/dl"
           echo "downloaded total: $(du -sh "$RUNNER_TEMP/dl" | awk '{print $1}')"
 
       - name: Sort into EmuDeck layout
