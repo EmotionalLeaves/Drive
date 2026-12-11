@@ -52,35 +52,48 @@ success = False
 before = 0
 for attempt in range(1, MAX_ATTEMPTS + 1):
     print(f"=== attempt {attempt}/{MAX_ATTEMPTS} ===", flush=True)
-    # Suppress gdown's stderr so public logs don't carry game filenames.
+    # Capture gdown's own prints so public logs don't carry game names,
+    # but show a short error head if the whole call blows up.
     buf = io.StringIO()
+    exc_type = None
     try:
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
             gdown.download_folder(
                 url,
                 output=output_dir,
-                quiet=True,
+                quiet=False,
                 remaining_ok=True,
                 use_cookies=False,
             )
-        success = True
         after = count_files(output_dir)
-        print(f"attempt {attempt}: ok, {after} files", flush=True)
-        break
+        if after > 0:
+            success = True
+            print(f"attempt {attempt}: ok, {after} files", flush=True)
+            break
+        else:
+            # gdown returned without exception but wrote nothing: dump stderr
+            # head to diagnose (first few lines often carry the real error).
+            print(f"attempt {attempt}: gdown returned 0 files", flush=True)
+            head = "\n".join(buf.getvalue().splitlines()[:5])
+            print(f"gdown output head:\n{head}", flush=True)
     except Exception as exc:  # noqa: BLE001
+        exc_type = type(exc).__name__
         after = count_files(output_dir)
         new_files = after - before
         before = after
-        # Rough failure count from gdown's message (line count of the dash list)
         msg = str(exc)
         missing = msg.count("\n- ")
         print(
-            f"attempt {attempt}: have {after} files (+{new_files}), "
-            f"roughly {missing} still missing",
+            f"attempt {attempt}: {exc_type}: have {after} files "
+            f"(+{new_files}), roughly {missing} still missing",
             flush=True,
         )
-        if attempt < MAX_ATTEMPTS:
-            time.sleep(10)
+        # On the first attempt, surface the error head so we can see what's wrong.
+        if attempt == 1:
+            head = "\n".join(msg.splitlines()[:3])
+            print(f"error head: {head}", flush=True)
+    if attempt < MAX_ATTEMPTS and not success:
+        time.sleep(10)
 
 final = count_files(output_dir)
 print(f"total downloaded: {final}", flush=True)
