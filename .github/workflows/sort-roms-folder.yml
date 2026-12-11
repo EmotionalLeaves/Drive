@@ -1,0 +1,55 @@
+name: Sort ROMs for EmuDeck (folder)
+
+on:
+  workflow_dispatch:
+    inputs:
+      drive_folder_id:
+        description: Google Drive folder ID (shared as "anyone with the link")
+        required: true
+        default: 1iX6GbROUnYURdFD_ILi_lGQBXOR2xVK-
+
+jobs:
+  sort:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache \
+                      /usr/local/share/boost /usr/local/.ghcup /usr/share/swift
+          sudo docker image prune -af >/dev/null 2>&1 || true
+          df -h / | tail -1
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq p7zip-full mame-tools >/dev/null
+          pip install -q gdown
+
+      - name: Download folder from Google Drive
+        run: |
+          mkdir -p "$RUNNER_TEMP/dl"
+          cd "$RUNNER_TEMP/dl"
+          gdown --quiet --folder --remaining-ok "https://drive.google.com/drive/folders/${{ inputs.drive_folder_id }}"
+          echo "downloaded total: $(du -sh "$RUNNER_TEMP/dl" | awk '{print $1}')"
+          echo "file count: $(find "$RUNNER_TEMP/dl" -type f | wc -l)"
+
+      - name: Sort into EmuDeck layout
+        run: python3 -I tools/sort_roms.py "$RUNNER_TEMP/dl" "$RUNNER_TEMP/out"
+
+      - name: Pack output
+        run: |
+          cd "$RUNNER_TEMP/out"
+          # Split into volumes if huge: GitHub artifact single-file cap is well above 2 GiB,
+          # but a split archive is friendlier to resume on mobile.
+          7z a -tzip -mx=0 -v1900m "$RUNNER_TEMP/EmuDeck-ROMs.zip" Emulation REPORT.txt > /dev/null
+          ls -lh "$RUNNER_TEMP/" | grep -E "EmuDeck-ROMs"
+
+      - name: Upload result
+        uses: actions/upload-artifact@v4
+        with:
+          name: EmuDeck-ROMs-folder
+          path: ${{ runner.temp }}/EmuDeck-ROMs.zip*
+          retention-days: 1
