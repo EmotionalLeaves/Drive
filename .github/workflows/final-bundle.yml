@@ -1,0 +1,81 @@
+name: Final combined ROM bundle
+
+on:
+  workflow_dispatch:
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache \
+                      /usr/local/share/boost /usr/local/.ghcup /usr/share/swift
+          sudo docker image prune -af >/dev/null 2>&1 || true
+          df -h / | tail -1
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq p7zip-full mame-tools libarchive-tools >/dev/null
+          sudo apt-get install -y -qq unrar >/dev/null 2>&1 || true
+          sudo pip install --break-system-packages -q gdown
+
+      - name: Download every source (the 7 zips + the n64_fill folder)
+        run: |
+          # The 7 dafi.boku zips from the "11" folder
+          python3 tools/dl_files.py "$RUNNER_TEMP/in" \
+            1cTnBpDuh-J7SV4mOVkt-ljixRNw7QUbL \
+            1efUZcSAUjBC0QtiZ1KXH6GApa0a72hR8 \
+            1lCJjsCPNSOdkRO564dG7822ahvdrxal_ \
+            1SCMmdkXinES0LWpSRzC5csYzEDi0b8xs \
+            1XsVni6gvJC3zZc9_HePseBMsDhnxMULh \
+            1cum-Smk6sjjgqBuY2jhtVTUp8tp02yQM \
+            16wgPr5BaZJT6iJj5CXe8BpZPRCjgOVKT
+          df -h / | tail -1
+          # The n64_fill folder (fresh Claude-made copies)
+          mkdir -p "$RUNNER_TEMP/in/n64_fresh"
+          python3 -c "
+          import gdown
+          gdown.download_folder(id='19PNQFsqvpxxdTkpHjdyIkEMQS0JtqOJH', output='$RUNNER_TEMP/in/n64_fresh', quiet=False)
+          "
+
+      - name: Sort everything
+        run: |
+          python3 -I tools/sort_roms.py "$RUNNER_TEMP/in" "$RUNNER_TEMP/out"
+          rm -rf "$RUNNER_TEMP/in"
+          du -sh "$RUNNER_TEMP/out" | awk '{print "output size:", $1}'
+
+      - name: Write MISSING.txt for N64
+        run: |
+          python3 - <<'PY'
+          import gdown, io, contextlib, os, re
+          buf = io.StringIO()
+          with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+              src = gdown.download_folder(id="1zZbCA3vlpWjLJCvRgu-w0WgFXSckY33J",
+                                          output="/tmp/n64src", skip_download=True, quiet=True)
+          def norm(s):
+              return re.sub(r"[^A-Za-z0-9]", "_", s).lower()
+          out_dir = os.path.expandvars("$RUNNER_TEMP/out/Emulation/roms/n64")
+          have = {norm(n) for n in os.listdir(out_dir)} if os.path.isdir(out_dir) else set()
+          missing = [f.path.split("/")[-1] for f in src if norm(f.path.split("/")[-1]) not in have]
+          report = os.path.expandvars("$RUNNER_TEMP/out/MISSING_N64.txt")
+          with open(report, "w") as w:
+              w.write(f"N64 games not in this bundle: {len(missing)} of {len(src)}\n")
+              w.write("(These failed to download from the source folder due to Google's "
+                      "anonymous-download quota. Try re-uploading these as a zip, or try again later.)\n\n")
+              for m in sorted(missing):
+                  w.write(m + "\n")
+          print(f"wrote {len(missing)} missing N64 titles to MISSING_N64.txt")
+          PY
+
+      - name: Upload result
+        uses: actions/upload-artifact@v4
+        with:
+          name: EmuDeck-ROMs-final
+          path: ${{ runner.temp }}/out/
+          compression-level: 0
+          retention-days: 5
