@@ -1,0 +1,37 @@
+name: Complete the N64 folder
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_folder_id:
+        description: Original N64 Drive folder ID
+        required: true
+        default: 1zZbCA3vlpWjLJCvRgu-w0WgFXSckY33J
+      part_ids:
+        description: Space-separated Drive file IDs of the partial N64 zips
+        required: true
+        default: 1SCMmdkXinES0LWpSRzC5csYzEDi0b8xs 1XsVni6gvJC3zZc9_HePseBMsDhnxMULh
+
+jobs:
+  fill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libarchive-tools >/dev/null
+          sudo pip install --break-system-packages -q gdown
+
+      - name: Rebuild N64 folder
+        run: python3 tools/n64_fill.py "$RUNNER_TEMP/out" "${{ inputs.source_folder_id }}" ${{ inputs.part_ids }}
+
+      - name: Upload result
+        uses: actions/upload-artifact@v4
+        with:
+          name: EmuDeck-N64
+          path: ${{ runner.temp }}/out/
+          compression-level: 0
+          retention-days: 3
