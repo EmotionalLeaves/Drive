@@ -53,6 +53,13 @@ counts = defaultdict(int)
 unsorted = []
 
 
+COPY_OF_RE = re.compile(r"^(Copy of )+", re.I)
+
+
+def clean_name(name):
+    return COPY_OF_RE.sub("", name)
+
+
 def ext_of(name):
     return name.rsplit(".", 1)[-1].lower() if "." in name else ""
 
@@ -66,8 +73,13 @@ def place(src, system, out_root, rel_name=None):
     else:
         dest_dir = os.path.join(out_root, "Emulation", "roms", system)
     os.makedirs(dest_dir, exist_ok=True)
-    name = rel_name or os.path.basename(src)
+    name = clean_name(rel_name or os.path.basename(src))
     dest = os.path.join(dest_dir, name)
+    if os.path.exists(dest) and os.path.getsize(dest) == os.path.getsize(src):
+        # Same game from two sources: keep one copy.
+        os.remove(src)
+        counts["_duplicates_skipped"] += 1
+        return dest
     if os.path.exists(dest):
         base, dot, ext = name.rpartition(".")
         i = 2
@@ -335,9 +347,9 @@ def process_dir(root, out_root, depth=0):
 
 
 def _place_in_sub(src, system, out_root, sub):
-    dest_dir = os.path.join(out_root, "Emulation", "roms", system, sub)
+    dest_dir = os.path.join(out_root, "Emulation", "roms", system, clean_name(sub))
     os.makedirs(dest_dir, exist_ok=True)
-    dest = os.path.join(dest_dir, os.path.basename(src))
+    dest = os.path.join(dest_dir, clean_name(os.path.basename(src)))
     shutil.move(src, dest)
     report.append((system, os.path.relpath(dest, out_root)))
     counts[system] += 1
@@ -350,6 +362,8 @@ def main():
     with open(os.path.join(out, "REPORT.txt"), "w") as f:
         f.write("Where every file went (paths are inside the Emulation folder's parent)\n\n")
         for system in sorted(counts):
+            if system.startswith("_dup"):
+                continue
             f.write(f"== {system} ({counts[system]}) ==\n")
             for s, rel in sorted(report):
                 if s == system:
